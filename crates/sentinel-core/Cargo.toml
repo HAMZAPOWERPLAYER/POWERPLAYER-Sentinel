@@ -1,0 +1,13 @@
+[package]
+name = "sentinel-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Core types, errors, and shared utilities for POWERPLAYER Sentinel"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

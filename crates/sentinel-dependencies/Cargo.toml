@@ -1,0 +1,14 @@
+[package]
+name = "sentinel-dependencies"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Manifest/lockfile parser and offline advisory matcher for POWERPLAYER Sentinel"
+
+[dependencies]
+sentinel-core.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true

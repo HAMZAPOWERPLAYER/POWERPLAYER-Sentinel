@@ -1,0 +1,12 @@
+[package]
+name = "sentinel-reporting"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "JSON, HTML, and plain-text report generators for POWERPLAYER Sentinel"
+
+[dependencies]
+sentinel-core.workspace = true
+serde_json.workspace = true

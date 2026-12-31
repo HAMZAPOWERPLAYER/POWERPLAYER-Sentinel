@@ -1,0 +1,484 @@
+// POWERPLAYER Sentinel — Desktop Interface (Slint)
+// Dark charcoal cybersecurity palette with restrained orange & green accents.
+// All 10 screens are wired to the real Rust scanning engine and SQLite database.
+//   0 Dashboard        5 Dependency Audit
+//   1 New Scan         6 Security Rules
+//   2 Scan Progress    7 Scan History
+//   3 Findings         8 Settings
+//   4 Finding Details  9 About Sentinel
+
+import { Button, CheckBox, LineEdit, ScrollView } from "std-widgets.slint";
+
+export struct FindingRow {
+    id: string,
+    severity: string,
+    rule_id: string,
+    title: string,
+    location: string,
+    snippet: string,
+    description: string,
+    explanation: string,
+    remediation: string,
+    confidence: string,
+    status: string,
+}
+
+export struct RuleRow {
+    id: string,
+    category: string,
+    severity: string,
+    name: string,
+    description: string,
+}
+
+export struct DepRow {
+    ecosystem: string,
+    name: string,
+    version: string,
+    manifest: string,
+}
+
+export struct HistoryRow {
+    scan_id: string,
+    target: string,
+    files: int,
+    total: int,
+    duration_ms: int,
+}
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked;
+
+    height: 36px;
+    border-radius: 6px;
+    background: active ? #262b33 : transparent;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        Rectangle {
+            width: 3px;
+            border-radius: 2px;
+            background: active ? #e67e22 : transparent;
+        }
+        Text {
+            text: label;
+            color: active ? #f0f3f7 : #9aa3b2;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+    }
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component MetricCard inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> value_color: #e6e9ef;
+
+    background: #1a1d22;
+    border-width: 1px;
+    border-color: #2a2f37;
+    border-radius: 8px;
+    min-height: 76px;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        Text {
+            text: label;
+            color: #9aa3b2;
+            font-size: 11px;
+        }
+        Text {
+            text: value;
+            color: value_color;
+            font-size: 20px;
+            font-weight: 700;
+            overflow: elide;
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "POWERPLAYER Sentinel";
+    min-width: 1080px;
+    min-height: 680px;
+    background: #121417;
+
+    in-out property <int> active_screen: 0;
+    in-out property <string> target_path: ".";
+    in-out property <string> search_query: "";
+    in-out property <string> status_text: "Ready (offline-first)";
+    in-out property <bool> scanning: false;
+    in-out property <int> files_scanned: 0;
+    in-out property <int> files_discovered: 0;
+    in-out property <string> current_file: "";
+
+    in-out property <int> total_findings: 0;
+    in-out property <int> critical_count: 0;
+    in-out property <int> high_count: 0;
+    in-out property <int> medium_count: 0;
+    in-out property <int> low_count: 0;
+    in-out property <int> advisory_count: 0;
+    in-out property <string> db_freshness: "Seeded offline";
+    in-out property <string> active_scan_id: "";
+
+    // Persisted scan settings
+    in-out property <bool> enable_secrets: true;
+    in-out property <bool> enable_rules: true;
+    in-out property <bool> enable_dependencies: true;
+    in-out property <string> max_file_mb: "2";
+
+    in-out property <[FindingRow]> findings: [];
+    in-out property <[RuleRow]> rules: [];
+    in-out property <[DepRow]> dependencies: [];
+    in-out property <[HistoryRow]> history: [];
+    in-out property <FindingRow> selected_finding;
+
+    callback start_scan(string);
+    callback cancel_scan();
+    callback export_report(string);
+    callback refresh_history();
+    callback select_finding(string);
+    callback filter_findings(string);
+    callback sort_findings(string);
+    callback update_finding_status(string, string);
+    callback save_settings();
+    callback open_history_scan(string);
+
+    HorizontalLayout {
+        // Sidebar
+        Rectangle {
+            width: 220px;
+            background: #15181c;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 4px;
+
+                Text {
+                    text: "POWERPLAYER";
+                    color: #e67e22;
+                    font-size: 11px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: "SENTINEL";
+                    color: #f0f3f7;
+                    font-size: 18px;
+                    font-weight: 700;
+                }
+                Rectangle { height: 14px; }
+
+                NavItem { label: "Dashboard"; active: active_screen == 0; clicked => { active_screen = 0; } }
+                NavItem { label: "New Scan"; active: active_screen == 1; clicked => { active_screen = 1; } }
+                NavItem { label: "Scan Progress"; active: active_screen == 2; clicked => { active_screen = 2; } }
+                NavItem { label: "Security Findings"; active: active_screen == 3; clicked => { active_screen = 3; } }
+                NavItem { label: "Finding Details"; active: active_screen == 4; clicked => { active_screen = 4; } }
+                NavItem { label: "Dependency Audit"; active: active_screen == 5; clicked => { active_screen = 5; } }
+                NavItem { label: "Security Rules"; active: active_screen == 6; clicked => { active_screen = 6; } }
+                NavItem { label: "Scan History"; active: active_screen == 7; clicked => { active_screen = 7; root.refresh_history(); } }
+                NavItem { label: "Settings"; active: active_screen == 8; clicked => { active_screen = 8; } }
+                NavItem { label: "About Sentinel"; active: active_screen == 9; clicked => { active_screen = 9; } }
+
+                Rectangle { vertical-stretch: 1; }
+                Text {
+                    text: "OFFLINE MODE";
+                    color: #2ecc71;
+                    font-size: 11px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: status_text;
+                    color: #7d8696;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // Main content area
+        Rectangle {
+            horizontal-stretch: 1;
+            background: #121417;
+
+            VerticalLayout {
+                padding: 24px;
+                spacing: 16px;
+
+                // 0: Dashboard
+                if active_screen == 0: VerticalLayout {
+                    spacing: 16px;
+                    Text { text: "Security Dashboard"; color: #f0f3f7; font-size: 22px; font-weight: 700; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        MetricCard { label: "TOTAL FINDINGS"; value: "\{total_findings}"; value_color: total_findings == 0 ? #2ecc71 : #f0f3f7; }
+                        MetricCard { label: "CRITICAL"; value: "\{critical_count}"; value_color: #ff6b6b; }
+                        MetricCard { label: "HIGH"; value: "\{high_count}"; value_color: #e67e22; }
+                        MetricCard { label: "MEDIUM"; value: "\{medium_count}"; value_color: #f0d264; }
+                        MetricCard { label: "LOW"; value: "\{low_count}"; value_color: #2ecc71; }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        MetricCard { label: "ADVISORIES CACHED"; value: "\{advisory_count}"; }
+                        MetricCard { label: "FILES SCANNED"; value: "\{files_scanned}"; }
+                        MetricCard { label: "DB STATUS"; value: db_freshness; value_color: #2ecc71; }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Button { text: "Start New Scan"; clicked => { active_screen = 1; } }
+                        Button { text: "View Findings"; clicked => { active_screen = 3; } }
+                        Button { text: "Export HTML Report"; clicked => { root.export_report("html"); } }
+                    }
+                }
+
+                // 1: New Scan
+                if active_screen == 1: VerticalLayout {
+                    spacing: 14px;
+                    Text { text: "New Local Scan"; color: #f0f3f7; font-size: 22px; font-weight: 700; }
+                    Text { text: "Enter a local project directory path. Files are analyzed read-only; no project code is executed or uploaded."; color: #9aa3b2; font-size: 13px; wrap: word-wrap; }
+                    LineEdit {
+                        text <=> target_path;
+                        placeholder-text: "/path/to/project";
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Button {
+                            text: scanning ? "Scan Running..." : "Run Scan";
+                            enabled: !scanning;
+                            clicked => {
+                                active_screen = 2;
+                                root.start_scan(target_path);
+                            }
+                        }
+                    }
+                }
+
+                // 2: Scan Progress
+                if active_screen == 2: VerticalLayout {
+                    spacing: 14px;
+                    Text { text: "Scan Progress"; color: #f0f3f7; font-size: 22px; font-weight: 700; }
+                    MetricCard { label: "CURRENT FILE"; value: current_file == "" ? "Idle" : current_file; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        MetricCard { label: "DISCOVERED"; value: "\{files_discovered}"; }
+                        MetricCard { label: "SCANNED"; value: "\{files_scanned}"; }
+                        MetricCard { label: "FINDINGS"; value: "\{total_findings}"; value_color: #e67e22; }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Button { text: "Cancel Scan"; enabled: scanning; clicked => { root.cancel_scan(); } }
+                        Button { text: "Open Findings"; clicked => { active_screen = 3; } }
+                    }
+                }
+
+                // 3: Security Findings
+                if active_screen == 3: VerticalLayout {
+                    spacing: 12px;
+                    Text { text: "Security Findings"; color: #f0f3f7; font-size: 22px; font-weight: 700; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        LineEdit {
+                            text <=> search_query;
+                            placeholder-text: "Filter by rule ID, path, severity, or title...";
+                            edited(val) => { root.filter_findings(val); }
+                        }
+                        Button { text: "Sort: Sev"; clicked => { root.sort_findings("severity"); } }
+                        Button { text: "Sort: Path"; clicked => { root.sort_findings("path"); } }
+                        Button { text: "Sort: Rule"; clicked => { root.sort_findings("rule"); } }
+                        Button { text: "Export JSON"; clicked => { root.export_report("json"); } }
+                        Button { text: "Export Text"; clicked => { root.export_report("text"); } }
+                    }
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 8px;
+                            for f in findings: Rectangle {
+                                background: #1a1d22;
+                                border-width: 1px;
+                                border-color: #2a2f37;
+                                border-radius: 6px;
+                                HorizontalLayout {
+                                    padding: 12px;
+                                    spacing: 12px;
+                                    Text { text: f.severity; color: #e67e22; width: 90px; font-weight: 700; font-size: 12px; }
+                                    Text { text: f.rule_id; color: #9aa3b2; width: 150px; font-size: 12px; }
+                                    Text { text: f.title; color: #f0f3f7; horizontal-stretch: 1; font-size: 13px; overflow: elide; }
+                                    Text { text: f.location; color: #7d8696; font-size: 12px; }
+                                    Button { text: "Details"; clicked => { root.select_finding(f.id); active_screen = 4; } }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4: Finding Details
+                if active_screen == 4: VerticalLayout {
+                    spacing: 12px;
+                    Text { text: "Finding Details"; color: #f0f3f7; font-size: 22px; font-weight: 700; }
+                    Rectangle {
+                        background: #1a1d22;
+                        border-width: 1px;
+                        border-color: #2a2f37;
+                        border-radius: 8px;
+                        VerticalLayout {
+                            padding: 18px;
+                            spacing: 8px;
+                            Text { text: selected_finding.rule_id + " — " + selected_finding.title; color: #e67e22; font-size: 16px; font-weight: 700; }
+                            Text { text: "Location: " + selected_finding.location + " | Severity: " + selected_finding.severity + " | Confidence: " + selected_finding.confidence + " | Status: " + selected_finding.status; color: #9aa3b2; font-size: 12px; wrap: word-wrap; }
+                            Text { text: "Evidence: " + selected_finding.snippet; color: #f5b971; font-size: 12px; wrap: word-wrap; }
+                            Text { text: "Explanation: " + selected_finding.explanation; color: #e6e9ef; font-size: 13px; wrap: word-wrap; }
+                            Text { text: "Remediation: " + selected_finding.remediation; color: #2ecc71; font-size: 13px; wrap: word-wrap; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button { text: "Mark Confirmed"; clicked => { root.update_finding_status(selected_finding.id, "confirmed"); } }
+                        Button { text: "False Positive"; clicked => { root.update_finding_status(selected_finding.id, "false_positive"); } }
+                        Button { text: "Mark Resolved"; clicked => { root.update_finding_status(selected_finding.id, "resolved"); } }
+                        Button { text: "Back to Findings"; clicked => { active_screen = 3; } }
+                    }
+                }
+
+                // 5: Dependency Audit
+                if active_screen == 5: VerticalLayout {
+                    spacing: 12px;
+                    Text { text: "Dependency Audit"; color: #f0f3f7; font-size: 22px; font-weight: 700; }
+                    Text { text: "Offline advisory cache: \{advisory_count} verified records (\{db_freshness})"; color: #9aa3b2; font-size: 13px; }
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 6px;
+                            for d in dependencies: Rectangle {
+                                background: #1a1d22;
+                                border-width: 1px;
+                                border-color: #2a2f37;
+                                border-radius: 6px;
+                                HorizontalLayout {
+                                    padding: 10px;
+                                    spacing: 12px;
+                                    Text { text: d.ecosystem; color: #2ecc71; width: 170px; font-size: 12px; }
+                                    Text { text: d.name; color: #f0f3f7; horizontal-stretch: 1; font-size: 13px; overflow: elide; }
+                                    Text { text: d.version; color: #e67e22; width: 100px; font-size: 12px; }
+                                    Text { text: d.manifest; color: #7d8696; font-size: 12px; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 6: Security Rules
+                if active_screen == 6: VerticalLayout {
+                    spacing: 12px;
+                    Text { text: "Security Rules"; color: #f0f3f7; font-size: 22px; font-weight: 700; }
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 6px;
+                            for r in rules: Rectangle {
+                                background: #1a1d22;
+                                border-width: 1px;
+                                border-color: #2a2f37;
+                                border-radius: 6px;
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        spacing: 10px;
+                                        Text { text: r.id; color: #e67e22; font-weight: 700; font-size: 12px; }
+                                        Text { text: r.category; color: #2ecc71; font-size: 12px; }
+                                        Text { text: r.severity; color: #9aa3b2; font-size: 12px; }
+                                        Text { text: r.name; color: #f0f3f7; font-size: 13px; horizontal-stretch: 1; }
+                                    }
+                                    Text { text: r.description; color: #9aa3b2; font-size: 12px; wrap: word-wrap; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 7: Scan History
+                if active_screen == 7: VerticalLayout {
+                    spacing: 12px;
+                    Text { text: "Scan History"; color: #f0f3f7; font-size: 22px; font-weight: 700; }
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 6px;
+                            for h in history: Rectangle {
+                                background: #1a1d22;
+                                border-width: 1px;
+                                border-color: #2a2f37;
+                                border-radius: 6px;
+                                HorizontalLayout {
+                                    padding: 10px;
+                                    spacing: 12px;
+                                    Text { text: h.scan_id; color: #9aa3b2; width: 170px; font-size: 12px; }
+                                    Text { text: h.target; color: #f0f3f7; horizontal-stretch: 1; font-size: 13px; overflow: elide; }
+                                    Text { text: "Files: \{h.files}"; color: #9aa3b2; font-size: 12px; }
+                                    Text { text: "Findings: \{h.total}"; color: #e67e22; font-size: 12px; }
+                                    Text { text: "\{h.duration_ms} ms"; color: #2ecc71; font-size: 12px; }
+                                    Button { text: "Open"; clicked => { root.open_history_scan(h.scan_id); active_screen = 3; } }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 8: Settings
+                if active_screen == 8: VerticalLayout {
+                    spacing: 12px;
+                    Text { text: "Settings"; color: #f0f3f7; font-size: 22px; font-weight: 700; }
+                    Rectangle {
+                        background: #1a1d22;
+                        border-width: 1px;
+                        border-color: #2a2f37;
+                        border-radius: 8px;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 10px;
+                            Text { text: "Privacy: Offline-first (no telemetry, no source uploads, no hidden network access)."; color: #2ecc71; font-size: 13px; wrap: word-wrap; }
+                            CheckBox { text: "Enable Secret Detection"; checked <=> enable_secrets; }
+                            CheckBox { text: "Enable Static Vulnerability Rules"; checked <=> enable_rules; }
+                            CheckBox { text: "Enable Dependency Auditing"; checked <=> enable_dependencies; }
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Text { text: "Max file size (MiB):"; color: #e6e9ef; vertical-alignment: center; }
+                                LineEdit { text <=> max_file_mb; width: 80px; }
+                                Button { text: "Save Settings"; clicked => { root.save_settings(); } }
+                            }
+                            Text { text: "Excluded directories: .git, target, node_modules, dist, build, __pycache__, .venv, vendor."; color: #9aa3b2; font-size: 12px; wrap: word-wrap; }
+                        }
+                    }
+                }
+
+                // 9: About Sentinel
+                if active_screen == 9: VerticalLayout {
+                    spacing: 12px;
+                    Text { text: "About POWERPLAYER Sentinel"; color: #f0f3f7; font-size: 22px; font-weight: 700; }
+                    Rectangle {
+                        background: #1a1d22;
+                        border-width: 1px;
+                        border-color: #2a2f37;
+                        border-radius: 8px;
+                        VerticalLayout {
+                            padding: 18px;
+                            spacing: 8px;
+                            Text { text: "Developer: HAMZA POWERPLAYER"; color: #e67e22; font-size: 14px; font-weight: 700; }
+                            Text { text: "Version: 0.1.0 (Rust Edition)"; color: #f0f3f7; font-size: 13px; }
+                            Text { text: "Architecture: Shared sentinel-cli/core engine, offline-first, read-only static analysis."; color: #9aa3b2; font-size: 13px; wrap: word-wrap; }
+                            Text { text: "UI Framework: Built with Slint (https://slint.dev)."; color: #7d8696; font-size: 12px; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,8 @@
+/target/
+apps/sentinel-desktop/target/
+*.db
+*.db-wal
+*.db-shm
+sentinel-report.html
+sentinel-report.json
+sentinel-report.txt

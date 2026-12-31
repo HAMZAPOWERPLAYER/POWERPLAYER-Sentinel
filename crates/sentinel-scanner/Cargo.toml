@@ -1,0 +1,13 @@
+[package]
+name = "sentinel-scanner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Read-only, ignore-aware directory scanner for POWERPLAYER Sentinel"
+
+[dependencies]
+sentinel-core.workspace = true
+ignore.workspace = true
+tracing.workspace = true

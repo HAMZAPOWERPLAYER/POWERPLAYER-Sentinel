@@ -1,0 +1,29 @@
+[package]
+name = "sentinel-desktop"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95.0"
+authors = ["HAMZA POWERPLAYER"]
+description = "Slint desktop interface for POWERPLAYER Sentinel"
+
+# Standalone package excluded from the default workspace because Linux system
+# -dev headers (x11, xcb, xkbcommon, fontconfig, freetype, gl) are required to compile Slint.
+[workspace]
+
+[dependencies]
+sentinel-core = { path = "../../crates/sentinel-core" }
+sentinel-scanner = { path = "../../crates/sentinel-scanner" }
+sentinel-secrets = { path = "../../crates/sentinel-secrets" }
+sentinel-rules = { path = "../../crates/sentinel-rules" }
+sentinel-dependencies = { path = "../../crates/sentinel-dependencies" }
+sentinel-database = { path = "../../crates/sentinel-database" }
+sentinel-reporting = { path = "../../crates/sentinel-reporting" }
+sentinel-cli = { path = "../../crates/sentinel-cli" }
+slint = "1.19"
+# Enable fontique's official dlopen feature so libfontconfig.so.1 is loaded at runtime
+# without requiring libfontconfig1-dev headers on Linux.
+fontique = { version = "0.12", features = ["fontconfig-dlopen"] }
+
+[build-dependencies]
+slint-build = "1.19"

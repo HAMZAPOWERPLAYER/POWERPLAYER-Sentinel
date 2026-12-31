@@ -1,0 +1,14 @@
+[package]
+name = "sentinel-secrets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Secret detection with redaction and false-positive suppression for POWERPLAYER Sentinel"
+
+[dependencies]
+sentinel-core.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
